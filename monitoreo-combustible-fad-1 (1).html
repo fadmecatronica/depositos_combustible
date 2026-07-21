@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAD MECATRONICA · Monitoreo de Combustible y Motor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root{
+    --bg: #0A0E12;
+    --panel: #12181E;
+    --panel-2: #171F26;
+    --border: #263039;
+    --rivet: #2E3944;
+    --text: #E7EDF2;
+    --text-dim: #8CA0AF;
+    --text-faint: #566674;
+    --diesel: #FF9F1C;
+    --diesel-dim: #7A4E14;
+    --diesel2: #E8B23D;
+    --diesel2-dim: #7A5C14;
+    --ok: #4ADE80;
+    --warn: #FFB020;
+    --crit: #FF5C5C;
+    --brand: #FF6B1A;
+    --font-display: 'Oswald', sans-serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  *{ margin:0; padding:0; box-sizing:border-box; }
+
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(255,107,26,0.06), transparent 60%),
+      radial-gradient(900px 500px at 90% 10%, rgba(232,178,61,0.05), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height:100vh;
+    padding: 22px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition:none !important; }
+  }
+
+  .wrap{ max-width:1360px; margin:0 auto; }
+
+  /* ---------- Panel shell (industrial plate look) ---------- */
+  .panel{
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--border);
+    border-radius:6px;
+    position:relative;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.03), 0 10px 30px -14px rgba(0,0,0,0.6);
+  }
+  .rivet{
+    position:absolute; width:6px; height:6px; border-radius:50%;
+    background: radial-gradient(circle at 35% 35%, #4a5762, var(--rivet));
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4);
+  }
+  .rivet.tl{ top:8px; left:8px; } .rivet.tr{ top:8px; right:8px; }
+  .rivet.bl{ bottom:8px; left:8px; } .rivet.br{ bottom:8px; right:8px; }
+
+  /* ---------- Header ---------- */
+  header.panel{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 18px 26px; margin-bottom:16px; flex-wrap:wrap; gap:14px;
+  }
+  .brandblock{ display:flex; align-items:center; gap:14px; }
+  .brandmark{
+    width:46px; height:46px; border-radius:6px;
+    background: linear-gradient(145deg, var(--brand), #C6480A);
+    display:flex; align-items:center; justify-content:center;
+    font-family: var(--font-display); font-weight:700; font-size:18px; color:#0A0E12;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.15) inset, 0 6px 14px -6px rgba(255,107,26,0.55);
+    letter-spacing:0.5px;
+  }
+  .brandtext .name{
+    font-family: var(--font-display); font-weight:600; letter-spacing:2px;
+    font-size:20px; color:var(--text); text-transform:uppercase;
+  }
+  .brandtext .sub{
+    font-family: var(--font-mono); font-size:11px; letter-spacing:1.5px;
+    color: var(--text-dim); text-transform:uppercase; margin-top:2px;
+  }
+  .headerstatus{ display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .statuspill{
+    display:flex; align-items:center; gap:8px;
+    background: rgba(74,222,128,0.08); border:1px solid rgba(74,222,128,0.3);
+    padding:7px 14px; border-radius:20px;
+    font-family: var(--font-mono); font-size:12px; letter-spacing:1px; color: var(--ok);
+  }
+  .dot{ width:7px; height:7px; border-radius:50%; background: var(--ok); box-shadow:0 0 8px var(--ok);
+    animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:0.35; } }
+  .clockbox{ text-align:right; font-family: var(--font-mono); }
+  .clockbox .time{ font-size:18px; color:var(--text); font-weight:600; }
+  .clockbox .date{ font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:1px; }
+
+  .btn-pdf{
+    display:flex; align-items:center; gap:8px;
+    background: linear-gradient(145deg, var(--brand), #C6480A);
+    color:#0A0E12; border:none; cursor:pointer;
+    padding:10px 16px; border-radius:6px;
+    font-family: var(--font-mono); font-weight:700; font-size:12px; letter-spacing:1px; text-transform:uppercase;
+    box-shadow: 0 6px 14px -6px rgba(255,107,26,0.55);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn-pdf:hover{ transform: translateY(-1px); box-shadow: 0 8px 18px -6px rgba(255,107,26,0.7); }
+  .btn-pdf:active{ transform: translateY(0); }
+  .btn-pdf svg{ width:15px; height:15px; }
+
+  /* ---------- Section labels ---------- */
+  .sectionlabel{
+    font-family: var(--font-mono); font-size:11px; letter-spacing:2px; color: var(--text-faint);
+    text-transform:uppercase; margin: 26px 4px 10px; display:flex; align-items:center; gap:10px;
+  }
+  .sectionlabel::after{ content:''; flex:1; height:1px; background: var(--border); }
+
+  /* ---------- Grid ---------- */
+  .grid-tanks{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; }
+  .grid-charts{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 980px){
+    .grid-tanks{ grid-template-columns: 1fr; }
+    .grid-charts{ grid-template-columns: 1fr; }
+  }
+
+  /* ---------- Tank card ---------- */
+  .tankcard{ padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .tankhead{ display:flex; justify-content:space-between; align-items:flex-start; }
+  .tankname{ font-family: var(--font-display); font-size:17px; letter-spacing:1px; text-transform:uppercase; }
+  .tanksub{ font-family: var(--font-mono); font-size:10.5px; color:var(--text-faint); letter-spacing:1px; margin-top:3px; }
+  .badge{
+    font-family: var(--font-mono); font-size:10px; letter-spacing:1px; padding:4px 9px;
+    border-radius:4px; text-transform:uppercase; font-weight:600;
+  }
+  .badge.ok{ background: rgba(74,222,128,0.12); color:var(--ok); border:1px solid rgba(74,222,128,0.35); }
+  .badge.warn{ background: rgba(255,176,32,0.12); color:var(--warn); border:1px solid rgba(255,176,32,0.35); }
+  .badge.crit{ background: rgba(255,92,92,0.12); color:var(--crit); border:1px solid rgba(255,92,92,0.4); }
+
+  .tankbody{ display:flex; align-items:center; gap:18px; }
+
+  /* liquid gauge */
+  .gauge{
+    position:relative; width:78px; height:150px; border-radius:10px 10px 6px 6px;
+    background: #0d1216; border:2px solid var(--border);
+    overflow:hidden; box-shadow: inset 0 0 12px rgba(0,0,0,0.6);
+  }
+  .gauge .ticks{ position:absolute; inset:0; z-index:3; pointer-events:none; }
+  .gauge .ticks span{
+    position:absolute; left:0; width:8px; height:1px; background: rgba(255,255,255,0.15);
+  }
+  .gauge .liquid{
+    position:absolute; left:-6px; right:-6px; bottom:0; z-index:1;
+    transition: height 1.4s cubic-bezier(.4,0,.2,1);
+  }
+  .gauge .liquid .fillcolor{ position:absolute; inset:0; }
+  .gauge .wave{
+    position:absolute; top:-9px; left:0; width:200%; height:18px;
+    background-repeat: repeat-x;
+    animation: wave 4.5s linear infinite;
+  }
+  @keyframes wave{ 0%{ transform: translateX(0); } 100%{ transform: translateX(-50%); } }
+  .gauge .capline{
+    position:absolute; left:0; right:0; top:8px; height:1px; background: rgba(255,255,255,0.08);
+  }
+
+  .tankreadout{ display:flex; flex-direction:column; gap:8px; flex:1; }
+  .pct{ font-family: var(--font-mono); font-size:34px; font-weight:600; line-height:1; }
+  .litros{ font-family: var(--font-mono); font-size:12.5px; color:var(--text-dim); }
+  .litros b{ color:var(--text); font-weight:600; }
+  .barcap{ width:100%; height:5px; background:#1b2329; border-radius:3px; overflow:hidden; }
+  .barcap i{ display:block; height:100%; border-radius:3px; }
+  .tankalert{
+    font-family: var(--font-mono); font-size:10.5px; color:var(--crit);
+    display:flex; align-items:center; gap:6px; margin-top:2px;
+  }
+
+  /* ---------- Pump / Engine card ---------- */
+  .pumpcard{ padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .pumphead{ display:flex; align-items:center; justify-content:space-between; }
+  .pumpicon{
+    width:52px; height:52px; border-radius:50%; margin:4px auto 2px;
+    background: radial-gradient(circle at 35% 30%, #1c2831, #0d1318);
+    border:2px solid var(--border); display:flex; align-items:center; justify-content:center;
+    position:relative;
+  }
+  .pumpicon .ring{
+    width:34px; height:34px; border-radius:50%; border:3px solid var(--diesel2);
+    border-top-color: transparent; animation: spin 2.6s linear infinite;
+  }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+  .pumpstats{ display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .stat{ background: rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:5px; padding:10px 12px; }
+  .stat .label{ font-family: var(--font-mono); font-size:9.5px; letter-spacing:1px; color:var(--text-faint); text-transform:uppercase; }
+  .stat .value{ font-family: var(--font-mono); font-size:17px; font-weight:600; margin-top:4px; color:var(--text); }
+  .stat .value.accent{ color: var(--diesel2); }
+
+  /* ---------- Engine (bomba cardánica) full-width card ---------- */
+  .enginecard{ padding:22px 26px; display:flex; gap:26px; align-items:stretch; flex-wrap:wrap; }
+  .enginevisual{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-width:150px; }
+  .enginevisual .pumpicon{ width:78px; height:78px; }
+  .enginevisual .pumpicon .ring{ width:52px; height:52px; border-width:4px; border-color:var(--diesel); border-top-color:transparent; }
+  .enginevisual .pumpicon.off .ring{ animation:none; border-color: var(--text-faint); border-top-color: var(--text-faint); opacity:0.4; }
+  .enginemain{ flex:1; min-width:260px; display:flex; flex-direction:column; gap:14px; }
+  .enginestats{ display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; }
+  @media (max-width: 900px){ .enginestats{ grid-template-columns: repeat(2, 1fr); } .enginecard{ flex-direction:column; } }
+
+  /* ---------- Chart card ---------- */
+  .chartcard{ padding:18px 20px 10px; }
+  .charthead{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .charttitle{ font-family: var(--font-display); font-size:14.5px; letter-spacing:1px; text-transform:uppercase; }
+  .legend{ display:flex; gap:14px; font-family: var(--font-mono); font-size:10px; color:var(--text-dim); }
+  .legend span{ display:flex; align-items:center; gap:5px; }
+  .legend i{ width:8px; height:8px; border-radius:2px; display:inline-block; }
+  .chartwrap{ height:210px; margin-top:4px; }
+
+  /* ---------- Movements table ---------- */
+  .tablecard{ padding:18px 20px 20px; }
+  table{ width:100%; border-collapse:collapse; margin-top:10px; }
+  thead th{
+    text-align:left; font-family: var(--font-mono); font-size:10px; letter-spacing:1.5px;
+    color:var(--text-faint); text-transform:uppercase; padding:8px 10px; border-bottom:1px solid var(--border);
+  }
+  tbody td{
+    padding:10px 10px; font-size:13px; border-bottom:1px solid rgba(255,255,255,0.03); color:var(--text-dim);
+  }
+  tbody tr:hover{ background: rgba(255,255,255,0.02); }
+  tbody td.hora{ font-family: var(--font-mono); color:var(--text-faint); font-size:11.5px; }
+  .tipo{ font-family: var(--font-mono); font-size:10.5px; padding:3px 9px; border-radius:4px; letter-spacing:0.5px; font-weight:600; }
+  .tipo.ingreso{ background: rgba(74,222,128,0.1); color:var(--ok); border:1px solid rgba(74,222,128,0.3); }
+  .tipo.extraccion{ background: rgba(255,92,92,0.1); color:var(--crit); border:1px solid rgba(255,92,92,0.3); }
+  .tankdot{ width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
+  .litroscol{ font-family: var(--font-mono); color:var(--text); font-weight:600; }
+
+  footer{
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+    margin-top:22px; padding:14px 6px; font-family: var(--font-mono); font-size:10.5px; color:var(--text-faint);
+    letter-spacing:0.5px;
+  }
+  footer b{ color:var(--text-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header class="panel">
+    <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+    <div class="brandblock">
+      <div class="brandmark">FAD</div>
+      <div class="brandtext">
+        <div class="name">FAD Mecatronica</div>
+        <div class="sub">Sistema de Control de Combustible · Gasoil</div>
+      </div>
+    </div>
+    <div class="headerstatus">
+      <button class="btn-pdf" id="btnPdf" onclick="generarPDF()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        Descargar registros PDF
+      </button>
+      <div class="statuspill"><span class="dot"></span> Sistema en línea</div>
+      <div class="clockbox">
+        <div class="time" id="reloj">--:--:--</div>
+        <div class="date" id="fecha">-- --- ----</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- TANKS + PUMP -->
+  <div class="sectionlabel">Estado actual de tanques</div>
+  <div class="grid-tanks">
+
+    <!-- TANK SAN VICENTE -->
+    <div class="panel tankcard">
+      <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+      <div class="tankhead">
+        <div>
+          <div class="tankname">Tanque San Vicente · Gasoil</div>
+          <div class="tanksub">Capacidad 11.000 L</div>
+        </div>
+        <div class="badge ok" id="badgeA">Nivel normal</div>
+      </div>
+      <div class="tankbody">
+        <div class="gauge">
+          <div class="ticks" id="ticksA"></div>
+          <div class="capline"></div>
+          <div class="liquid" id="liquidA" style="height:72%;">
+            <div class="fillcolor" style="background: linear-gradient(180deg, rgba(255,159,28,0.85), rgba(255,159,28,0.55));"></div>
+            <svg class="wave" viewBox="0 0 200 18" preserveAspectRatio="none">
+              <path d="M0 9 Q 25 0 50 9 T 100 9 T 150 9 T 200 9 V18 H0 Z" fill="#FFB74D"></path>
+            </svg>
+          </div>
+        </div>
+        <div class="tankreadout">
+          <div class="pct" style="color:var(--diesel)" id="pctA">72%</div>
+          <div class="litros"><b>7.920 L</b> / 11.000 L</div>
+          <div class="barcap"><i style="width:72%; background:var(--diesel);"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TANK SAN JOSE -->
+    <div class="panel tankcard">
+      <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+      <div class="tankhead">
+        <div>
+          <div class="tankname">Tanque San José · Gasoil</div>
+          <div class="tanksub">Capacidad 3.000 L</div>
+        </div>
+        <div class="badge crit" id="badgeB">Nivel crítico</div>
+      </div>
+      <div class="tankbody">
+        <div class="gauge">
+          <div class="ticks" id="ticksB"></div>
+          <div class="capline"></div>
+          <div class="liquid" id="liquidB" style="height:18%;">
+            <div class="fillcolor" style="background: linear-gradient(180deg, rgba(232,178,61,0.85), rgba(232,178,61,0.5));"></div>
+            <svg class="wave" viewBox="0 0 200 18" preserveAspectRatio="none">
+              <path d="M0 9 Q 25 0 50 9 T 100 9 T 150 9 T 200 9 V18 H0 Z" fill="#F3D07C"></path>
+            </svg>
+          </div>
+        </div>
+        <div class="tankreadout">
+          <div class="pct" style="color:var(--diesel2)" id="pctB">18%</div>
+          <div class="litros"><b>540 L</b> / 3.000 L</div>
+          <div class="barcap"><i style="width:18%; background:var(--crit);"></i></div>
+          <div class="tankalert">⚠ Reabastecer pronto — bajo umbral del 20%</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PUMP -->
+    <div class="panel pumpcard">
+      <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+      <div class="pumphead">
+        <div>
+          <div class="tankname">Bomba Dosificadora</div>
+          <div class="tanksub">Unidad #1 · Circuito de despacho</div>
+        </div>
+        <div class="badge ok">En reposo</div>
+      </div>
+      <div class="pumpicon"><div class="ring"></div></div>
+      <div class="pumpstats">
+        <div class="stat"><div class="label">Ciclos hoy</div><div class="value">18</div></div>
+        <div class="stat"><div class="label">Dispensado hoy</div><div class="value accent">1.200 L</div></div>
+        <div class="stat"><div class="label">Caudal prom.</div><div class="value">14,2 L/min</div></div>
+        <div class="stat"><div class="label">Última activación</div><div class="value" style="font-size:13px;">hace 4 min</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="sectionlabel">Histórico · Últimos 7 días</div>
+  <div class="grid-charts">
+    <div class="panel chartcard">
+      <div class="charthead">
+        <div class="charttitle">San Vicente — Gasoil</div>
+        <div class="legend">
+          <span><i style="background:var(--ok);"></i>Ingreso</span>
+          <span><i style="background:var(--crit);"></i>Extracción</span>
+          <span><i style="background:var(--diesel);"></i>Nivel %</span>
+        </div>
+      </div>
+      <div class="chartwrap"><canvas id="chartA"></canvas></div>
+    </div>
+    <div class="panel chartcard">
+      <div class="charthead">
+        <div class="charttitle">San José — Gasoil</div>
+        <div class="legend">
+          <span><i style="background:var(--ok);"></i>Ingreso</span>
+          <span><i style="background:var(--crit);"></i>Extracción</span>
+          <span><i style="background:var(--diesel2);"></i>Nivel %</span>
+        </div>
+      </div>
+      <div class="chartwrap"><canvas id="chartB"></canvas></div>
+    </div>
+  </div>
+
+  <!-- MOVEMENTS -->
+  <div class="sectionlabel">Registro de movimientos</div>
+  <div class="panel tablecard">
+    <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+    <table>
+      <thead>
+        <tr><th>Hora</th><th>Tanque</th><th>Tipo</th><th>Litros</th><th>Origen / Operador</th></tr>
+      </thead>
+      <tbody id="movtable"></tbody>
+    </table>
+  </div>
+
+  <!-- ENGINE: BOMBA CARDANICA -->
+  <div class="sectionlabel">Motor diésel · Bomba cardánica</div>
+  <div class="panel enginecard">
+    <div class="rivet tl"></div><div class="rivet tr"></div><div class="rivet bl"></div><div class="rivet br"></div>
+    <div class="enginevisual">
+      <div class="pumpicon" id="engineIcon"><div class="ring"></div></div>
+      <div class="badge ok" id="engineBadge">En marcha</div>
+    </div>
+    <div class="enginemain">
+      <div>
+        <div class="tankname">Motor Diésel — Unidad de Bombeo Cardánica</div>
+        <div class="tanksub">Pozo / línea de extracción · Accionamiento por cardán</div>
+      </div>
+      <div class="enginestats">
+        <div class="stat"><div class="label">RPM motor</div><div class="value" id="engRpm">820 rpm</div></div>
+        <div class="stat"><div class="label">Temperatura motor</div><div class="value" id="engTemp">84 °C</div></div>
+        <div class="stat"><div class="label">Presión de aceite</div><div class="value" id="engOil">3,4 bar</div></div>
+        <div class="stat"><div class="label">Horómetro</div><div class="value" id="engHours">1.284 h</div></div>
+        <div class="stat"><div class="label">Consumo instantáneo</div><div class="value accent" id="engFlow">4,1 L/h</div></div>
+        <div class="stat"><div class="label">Consumido hoy</div><div class="value accent" id="engToday">38 L</div></div>
+        <div class="stat"><div class="label">Nivel batería arranque</div><div class="value" id="engBatt">12,6 V</div></div>
+        <div class="stat"><div class="label">Última puesta en marcha</div><div class="value" style="font-size:13px;" id="engStart">06:15 hs</div></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>© FAD MECATRONICA — Panel HMI de monitoreo · <b>Datos de demostración</b></div>
+    <div>Actualizado automáticamente cada 60 s</div>
+  </footer>
+
+</div>
+
+<script>
+/* ---------------- Reloj ---------------- */
+function tickClock(){
+  const now = new Date();
+  document.getElementById('reloj').textContent = now.toLocaleTimeString('es-AR', {hour12:false});
+  document.getElementById('fecha').textContent = now.toLocaleDateString('es-AR', {weekday:'short', day:'2-digit', month:'short', year:'numeric'}).toUpperCase();
+}
+tickClock(); setInterval(tickClock, 1000);
+
+/* ---------------- Ticks decorativos del gauge ---------------- */
+function buildTicks(id){
+  const el = document.getElementById(id);
+  for(let i=0;i<=10;i++){
+    const t = document.createElement('span');
+    t.style.bottom = (i*10)+'%';
+    el.appendChild(t);
+  }
+}
+buildTicks('ticksA'); buildTicks('ticksB');
+
+/* ---------------- Datos de tanques (fuente única para pantalla y PDF) ---------------- */
+const tanques = {
+  sanVicente: {
+    nombre: 'Tanque San Vicente · Gasoil',
+    ubicacion: 'San Vicente',
+    capacidad: 11000,
+    actual: 7920,
+    estado: 'Nivel normal'
+  },
+  sanJose: {
+    nombre: 'Tanque San José · Gasoil',
+    ubicacion: 'San José',
+    capacidad: 3000,
+    actual: 540,
+    estado: 'Nivel crítico'
+  }
+};
+
+/* ---------------- Datos de 7 días ---------------- */
+const dias = ['14 JUL','15 JUL','16 JUL','17 JUL','18 JUL','19 JUL','20 JUL'];
+
+const tankA = {
+  nivel:      [85, 80, 74, 68, 90, 84, 72],
+  ingreso:    [0,   0,  0,  0, 2500, 0,  0],
+  extraccion: [320,500,600,600, 300,600,1200]
+};
+const tankB = {
+  nivel:      [55, 48, 40, 33, 58, 42, 18],
+  ingreso:    [0,   0,  0,  0, 1500, 0,  0],
+  extraccion: [150,350,400,350, 250,800,1200]
+};
+
+const commonOpts = (accentColor) => ({
+  responsive:true, maintainAspectRatio:false,
+  interaction:{ mode:'index', intersect:false },
+  plugins:{ legend:{ display:false },
+    tooltip:{
+      backgroundColor:'#171F26', borderColor:'#263039', borderWidth:1,
+      titleFont:{family:'IBM Plex Mono', size:11}, bodyFont:{family:'IBM Plex Mono', size:11},
+      padding:10, titleColor:'#E7EDF2', bodyColor:'#8CA0AF'
+    }
+  },
+  scales:{
+    x:{ grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ color:'#566674', font:{family:'IBM Plex Mono', size:10} } },
+    yL:{ position:'left', grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ color:'#566674', font:{family:'IBM Plex Mono', size:10}, callback:v=>v+' L' } },
+    yR:{ position:'right', min:0, max:100, grid:{ display:false }, ticks:{ color: accentColor, font:{family:'IBM Plex Mono', size:10}, callback:v=>v+'%' } }
+  }
+});
+
+function buildChart(canvasId, data, accentColor){
+  new Chart(document.getElementById(canvasId), {
+    data:{
+      labels: dias,
+      datasets:[
+        { type:'bar', label:'Ingreso', data:data.ingreso, backgroundColor:'rgba(74,222,128,0.75)', borderRadius:3, yAxisID:'yL', barPercentage:0.55 },
+        { type:'bar', label:'Extracción', data:data.extraccion, backgroundColor:'rgba(255,92,92,0.75)', borderRadius:3, yAxisID:'yL', barPercentage:0.55 },
+        { type:'line', label:'Nivel %', data:data.nivel, borderColor:accentColor, backgroundColor:accentColor, pointRadius:3, pointBackgroundColor:accentColor, tension:0.35, yAxisID:'yR', borderWidth:2 }
+      ]
+    },
+    options: commonOpts(accentColor)
+  });
+}
+buildChart('chartA', tankA, '#FF9F1C');
+buildChart('chartB', tankB, '#E8B23D');
+
+/* ---------------- Tabla de movimientos ---------------- */
+const movimientos = [
+  {hora:'06:15', tanque:'motor', tipo:'motor', litros:null, origen:'Motor bomba cardánica · Puesta en marcha'},
+  {hora:'08:42', tanque:'sanVicente', tipo:'extraccion', litros:180, origen:'Bomba Dosificadora #1 · Op. J. Pérez'},
+  {hora:'09:15', tanque:'sanJose', tipo:'extraccion', litros:220, origen:'Bomba Dosificadora #1 · Op. J. Pérez'},
+  {hora:'10:03', tanque:'sanVicente', tipo:'extraccion', litros:340, origen:'Bomba Dosificadora #1 · Op. M. Gómez'},
+  {hora:'11:47', tanque:'sanJose', tipo:'extraccion', litros:410, origen:'Bomba Dosificadora #1 · Op. M. Gómez'},
+  {hora:'13:20', tanque:'sanVicente', tipo:'extraccion', litros:280, origen:'Bomba Dosificadora #1 · Op. J. Pérez'},
+  {hora:'14:05', tanque:'sanJose', tipo:'extraccion', litros:390, origen:'Bomba Dosificadora #1 · Op. J. Pérez'},
+  {hora:'15:30', tanque:'sanVicente', tipo:'extraccion', litros:400, origen:'Bomba Dosificadora #1 · Op. R. Díaz'},
+  {hora:'16:12', tanque:'sanJose', tipo:'extraccion', litros:180, origen:'Bomba Dosificadora #1 · Op. R. Díaz'},
+  {hora:'16:58', tanque:'sanVicente', tipo:'ingreso', litros:2500, origen:'Camión cisterna · Remito 00457'},
+  {hora:'17:40', tanque:'sanJose', tipo:'ingreso', litros:1500, origen:'Camión cisterna · Remito 00458'},
+];
+
+function nombreTanque(key){
+  if(key === 'sanVicente') return 'Tanque San Vicente';
+  if(key === 'sanJose') return 'Tanque San José';
+  if(key === 'motor') return 'Motor bomba cardánica';
+  return key;
+}
+function colorTanque(key){
+  if(key === 'sanVicente') return 'var(--diesel)';
+  if(key === 'sanJose') return 'var(--diesel2)';
+  return 'var(--text-faint)';
+}
+
+const tbody = document.getElementById('movtable');
+movimientos.slice().reverse().forEach(m=>{
+  const color = colorTanque(m.tanque);
+  const nombre = nombreTanque(m.tanque) + (m.tanque !== 'motor' ? ' · Gasoil' : '');
+  const tr = document.createElement('tr');
+  const tipoLabel = m.tipo === 'ingreso' ? 'Ingreso' : (m.tipo === 'extraccion' ? 'Extracción' : 'Evento motor');
+  const litrosLabel = m.litros === null ? '—' : (m.tipo === 'ingreso' ? '+' : '−') + m.litros.toLocaleString('es-AR') + ' L';
+  tr.innerHTML = `
+    <td class="hora">${m.hora}</td>
+    <td><span class="tankdot" style="background:${color}"></span>${nombre}</td>
+    <td><span class="tipo ${m.tipo === 'motor' ? 'ingreso' : m.tipo}">${tipoLabel}</span></td>
+    <td class="litroscol">${litrosLabel}</td>
+    <td>${m.origen}</td>
+  `;
+  tbody.appendChild(tr);
+});
+
+/* ---------------- Generación del PDF ---------------- */
+function generarPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  const now = new Date();
+  const fechaStr = now.toLocaleDateString('es-AR', {day:'2-digit', month:'2-digit', year:'numeric'});
+  const horaStr = now.toLocaleTimeString('es-AR', {hour12:false});
+  const marginX = 14;
+  let y = 18;
+
+  // Encabezado
+  doc.setFillColor(255,107,26);
+  doc.rect(0, 0, 210, 8, 'F');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(17);
+  doc.setTextColor(20,24,28);
+  doc.text('FAD MECATRONICA', marginX, y);
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(10.5);
+  doc.setTextColor(90,100,110);
+  y += 6;
+  doc.text('Informe de monitoreo de combustible (gasoil) y motor de bombeo', marginX, y);
+  y += 5;
+  doc.setFontSize(9);
+  doc.text('Generado el ' + fechaStr + ' a las ' + horaStr + ' hs', marginX, y);
+  y += 4;
+  doc.setDrawColor(220,220,220);
+  doc.line(marginX, y, 210 - marginX, y);
+  y += 8;
+
+  // Resumen de tanques
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(12.5);
+  doc.setTextColor(20,24,28);
+  doc.text('Estado de tanques', marginX, y);
+  y += 4;
+
+  const pctSV = Math.round(tanques.sanVicente.actual / tanques.sanVicente.capacidad * 100);
+  const pctSJ = Math.round(tanques.sanJose.actual / tanques.sanJose.capacidad * 100);
+
+  doc.autoTable({
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['Tanque', 'Ubicación', 'Combustible', 'Capacidad', 'Nivel actual', 'Porcentaje', 'Estado']],
+    body: [
+      ['Tanque San Vicente', tanques.sanVicente.ubicacion, 'Gasoil',
+        tanques.sanVicente.capacidad.toLocaleString('es-AR') + ' L',
+        tanques.sanVicente.actual.toLocaleString('es-AR') + ' L',
+        pctSV + ' %', tanques.sanVicente.estado],
+      ['Tanque San José', tanques.sanJose.ubicacion, 'Gasoil',
+        tanques.sanJose.capacidad.toLocaleString('es-AR') + ' L',
+        tanques.sanJose.actual.toLocaleString('es-AR') + ' L',
+        pctSJ + ' %', tanques.sanJose.estado],
+    ],
+    styles:{ font:'helvetica', fontSize:9, cellPadding:2.4, textColor:[40,46,52] },
+    headStyles:{ fillColor:[23,31,38], textColor:[255,255,255], fontSize:9 },
+    alternateRowStyles:{ fillColor:[245,247,248] },
+  });
+  y = doc.lastAutoTable.finalY + 10;
+
+  // Motor de la bomba cardánica
+  if(y > 250){ doc.addPage(); y = 18; }
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(12.5);
+  doc.text('Motor diésel — Bomba cardánica', marginX, y);
+  y += 4;
+  doc.autoTable({
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['Parámetro', 'Valor']],
+    body: [
+      ['Estado', document.getElementById('engineBadge').textContent.trim()],
+      ['RPM motor', document.getElementById('engRpm').textContent],
+      ['Temperatura motor', document.getElementById('engTemp').textContent],
+      ['Presión de aceite', document.getElementById('engOil').textContent],
+      ['Horómetro', document.getElementById('engHours').textContent],
+      ['Consumo instantáneo', document.getElementById('engFlow').textContent],
+      ['Consumido hoy', document.getElementById('engToday').textContent],
+      ['Batería de arranque', document.getElementById('engBatt').textContent],
+      ['Última puesta en marcha', document.getElementById('engStart').textContent],
+    ],
+    styles:{ font:'helvetica', fontSize:9, cellPadding:2.4, textColor:[40,46,52] },
+    headStyles:{ fillColor:[122,78,20], textColor:[255,255,255], fontSize:9 },
+    alternateRowStyles:{ fillColor:[245,247,248] },
+    columnStyles:{ 0:{ cellWidth:70 } }
+  });
+  y = doc.lastAutoTable.finalY + 10;
+
+  // Registro de movimientos
+  if(y > 240){ doc.addPage(); y = 18; }
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(12.5);
+  doc.text('Registro de movimientos', marginX, y);
+  y += 4;
+
+  const filas = movimientos.slice().reverse().map(m=>{
+    const tipoLabel = m.tipo === 'ingreso' ? 'Ingreso' : (m.tipo === 'extraccion' ? 'Extracción' : 'Evento motor');
+    const litrosLabel = m.litros === null ? '—' : (m.tipo === 'ingreso' ? '+' : '−') + m.litros.toLocaleString('es-AR') + ' L';
+    return [m.hora, nombreTanque(m.tanque), tipoLabel, litrosLabel, m.origen];
+  });
+
+  doc.autoTable({
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['Hora', 'Tanque', 'Tipo', 'Litros', 'Origen / Operador']],
+    body: filas,
+    styles:{ font:'helvetica', fontSize:8.5, cellPadding:2.2, textColor:[40,46,52] },
+    headStyles:{ fillColor:[23,31,38], textColor:[255,255,255], fontSize:8.5 },
+    alternateRowStyles:{ fillColor:[245,247,248] },
+  });
+
+  // Pie de página con numeración
+  const totalPages = doc.internal.getNumberOfPages();
+  for(let i=1; i<=totalPages; i++){
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(140,150,160);
+    doc.text('FAD MECATRONICA · Sistema de Control de Combustible', marginX, 290);
+    doc.text('Página ' + i + ' de ' + totalPages, 210 - marginX, 290, { align:'right' });
+  }
+
+  doc.save('FAD-Mecatronica-Informe-Combustible_' + now.toISOString().slice(0,10) + '.pdf');
+}
+</script>
+</body>
+</html>
